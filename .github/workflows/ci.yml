@@ -2,13 +2,17 @@ name: CI
 
 # Lint, typage et tests du bridge.
 #
-# - Sur une pull request vers master, ce workflow tourne seul : son job « Tests » est le check
-#   requis par la protection de branche.
-# - Sur master et sur les tags, il n'a pas de déclencheur propre : `docker-publish.yml` l'appelle
-#   (workflow_call) et ne construit l'image qu'après son succès. Un déclencheur `push` ici ferait
-#   tourner les mêmes tests deux fois par merge.
+# - Sur une pull request vers master : son job « Tests » est le check requis par la protection de
+#   branche.
+# - Sur un push vers master : il donne l'état de master (badge du README).
+# - En workflow_call : `docker-publish.yml` l'appelle et ne construit l'image qu'après son succès.
+#   Un merge fait donc tourner les tests deux fois (une trentaine de secondes) ; c'est le prix d'un
+#   badge qui reflète master, les runs appelés étant rattachés au workflow appelant.
 on:
   pull_request:
+    branches:
+      - master
+  push:
     branches:
       - master
   workflow_call:
