@@ -1,0 +1,62 @@
+name: CI
+
+# Lint, typage et tests du bridge.
+#
+# - Sur une pull request vers master, ce workflow tourne seul : son job « Tests » est le check
+#   requis par la protection de branche.
+# - Sur master et sur les tags, il n'a pas de déclencheur propre : `docker-publish.yml` l'appelle
+#   (workflow_call) et ne construit l'image qu'après son succès. Un déclencheur `push` ici ferait
+#   tourner les mêmes tests deux fois par merge.
+on:
+  pull_request:
+    branches:
+      - master
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # Le code s'importe en `bridge.core...` (comme dans l'image, qui le copie sous /service/bridge) :
+      # le dépôt doit donc être extrait dans un dossier nommé `bridge`, et `pythonpath = [".."]` de
+      # pyproject.toml met son parent sur le chemin d'import de pytest.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: bridge
+
+      # Même version que l'image (`FROM python:3.10-slim`) et que `target-version` de ruff.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10'
+          cache: pip
+          cache-dependency-path: |
+            bridge/requirements.txt
+            bridge/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r bridge/requirements-dev.txt
+
+      - name: Ruff
+        working-directory: bridge
+        run: python -m ruff check .
+
+      # Lancé depuis le parent : mypy doit voir le paquet `bridge` pour résoudre ses imports.
+      # Périmètre : tout le code applicatif ; les tests sont exclus par pyproject.toml.
+      - name: Mypy
+        run: python -m mypy bridge/ --config-file bridge/pyproject.toml
+
+      - name: Pytest
+        working-directory: bridge
+        run: python -m pytest
