@@ -6,8 +6,8 @@ import shlex
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
+from starlette.routing import Match
 
 from bridge.bridge import (
     ArchipelagoClient,
@@ -366,13 +366,15 @@ async def test_get_reachable_non_integer_slot_returns_422() -> None:
 # ---------------------------------------------------------------------------
 
 def test_route_parity() -> None:
+    # Ask the router to match a concrete request rather than listing `app.routes`: since FastAPI
+    # 0.16x, included routers sit there as private wrappers, not as APIRoute objects.
+    # `BaseRoute.matches` is the Starlette contract every route type implements.
     app = create_app(MagicMock(), MagicMock())
-    registered: set[tuple[str, str]] = set()
-    for r in app.routes:
-        if isinstance(r, APIRoute):
-            for method in (r.methods or set()):
-                if method not in ("HEAD", "OPTIONS"):
-                    registered.add((method, r.path))
+
+    def is_routed(method: str, template: str) -> bool:
+        path = template.replace("{slot}", "1").replace("{game}", "Clique").replace("{location_id}", "1")
+        scope = {"type": "http", "method": method, "path": path, "root_path": "", "query_string": b"", "headers": []}
+        return any(route.matches(scope)[0] == Match.FULL for route in app.router.routes)
 
     required = {
         ("GET", "/health"),
@@ -397,7 +399,9 @@ def test_route_parity() -> None:
         ("GET", "/reachable/{slot}"),
         ("GET", "/item-locations/{slot}"),
     }
-    assert required.issubset(registered), f"Missing routes: {required - registered}"
+    missing = {(method, path) for method, path in required if not is_routed(method, path)}
+    assert not missing, f"Missing routes: {missing}"
+    assert not is_routed("GET", "/no-such-route")
 
 
 # ---------------------------------------------------------------------------
