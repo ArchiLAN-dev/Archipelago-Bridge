@@ -1,31 +1,37 @@
-# bridge/ - Agent Standards
+# Archipelago Bridge - consignes pour les agents
 
-## Launch requirement
+Dépôt autonome (`ArchiLAN-dev/Archipelago-Bridge`, branche par défaut `master`). En local, il est cloné dans le dossier `bridge/` du poste archilan.fr, mais il n'appartient pas au monodépôt : celui-ci l'ignore. Python 3.10, comme l'image (`FROM python:3.10-slim`).
 
-The bridge **must be started from the repo root** (the parent of `bridge/`):
+## Nom du dossier et lancement
+
+Le code s'importe en paquet : `from bridge.core.X import Y`. Le dossier du dépôt doit donc s'appeler `bridge` et son parent être sur `sys.path`. L'image fait de même : elle copie le dépôt sous `/service/bridge` avec `PYTHONPATH=/service`.
 
 ```bash
-# Correct - run from repo root
-python bridge/bridge.py
-
-# Correct - module mode from repo root
+# Depuis le parent de bridge/
 python -m bridge.bridge
+
+# Ou de n'importe où : bridge.py ajoute alors le parent de son dossier à sys.path
+python bridge/bridge.py
 ```
 
-Running from any other working directory is **not supported**. The bridge uses absolute package imports (`from bridge.core.X import Y`) that rely on the repo root being on `sys.path`. Python adds CWD to `sys.path` automatically, so launching from the repo root is sufficient - no `PYTHONPATH` manipulation is needed.
-
-The old `sys.path.insert` hack (removed in Story 20.3) previously allowed launching from any directory. That is no longer the case.
+`python -m bridge.bridge` lancé depuis l'intérieur de `bridge/` échoue (`ModuleNotFoundError: No module named 'bridge.adapters'`). `SESSION_ID` et `INTERNAL_TOKEN` sont obligatoires ; les autres variables sont listées dans le README et lues dans `core/config.py`.
 
 ## Quality gates
 
-From the repo root:
+Les mêmes que le job `Tests` de `.github/workflows/ci.yml`, check requis des PR :
 
 ```bash
 cd bridge
 python -m ruff check .
 python -m pytest
 
-# Mypy must be run from the repo root (not from bridge/)
+# mypy depuis le parent : il doit voir le paquet bridge
 cd ..
 python -m mypy bridge/ --config-file bridge/pyproject.toml
 ```
+
+Dépendances : `pip install -r requirements-dev.txt` (inclut `requirements.txt`).
+
+## Publication
+
+`.github/workflows/docker-publish.yml` rejoue ces tests puis construit, scanne (Trivy, bloquant) et pousse l'image `ghcr.io/archilan-dev/bridge` sur chaque push vers `master` (tag `latest`) et chaque tag `vX.Y.Z`.
