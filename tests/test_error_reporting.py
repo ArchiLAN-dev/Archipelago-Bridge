@@ -37,3 +37,15 @@ def test_scrub_drops_request_details_and_masks_emails() -> None:
     assert scrubbed["request"] == {"url": "/slots/1"}
     assert scrubbed["exception"]["values"][0]["value"] == "no user [email]"
     assert scrubbed["logentry"]["message"] == "push failed for [email]"
+
+
+def test_the_installed_sdk_accepts_our_options() -> None:
+    # The other tests replace `sentry_sdk.init` with a mock, so they would stay green if the SDK
+    # stopped accepting an option: sentry-sdk 3 rejects `send_default_pii` with a TypeError, which
+    # would crash the bridge at startup as soon as SENTRY_DSN is set. Nothing is sent here: the
+    # client only opens a connection when an event is captured.
+    try:
+        assert init_error_reporting("s1", {"SENTRY_DSN": "https://k@errors.example.org/3"})
+    finally:
+        error_reporting.sentry_sdk.get_client().close()
+        error_reporting.sentry_sdk.init()

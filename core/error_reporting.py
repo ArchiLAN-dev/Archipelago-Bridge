@@ -7,14 +7,13 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any
-
 import sentry_sdk
+from sentry_sdk.types import Event, Hint
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 
-def _scrub(event: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any] | None:
+def _scrub(event: Event, _hint: Hint) -> Event | None:
     request = event.get("request")
     if isinstance(request, dict):
         request.pop("headers", None)
